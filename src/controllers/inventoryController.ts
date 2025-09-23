@@ -302,7 +302,7 @@ export const usePotion = async (req: AuthRequest, res: Response): Promise<void> 
     }
 
     // Calculate healing amount
-    const healingAmount = Math.floor((maxValue * potion.potion_percentage) / 100);
+    const healingAmount = Math.round((maxValue * potion.potion_percentage) / 100);
     newValue = Math.min(currentValue + healingAmount, maxValue);
 
     // Update character resource

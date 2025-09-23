@@ -337,14 +337,14 @@ export const longRest = async (req: AuthRequest, res: Response): Promise<void> =
       }
     }
 
-    // Get character's max values
-    const { data: character, error: getError } = await supabase
+    // ✅ FIXED: Get character's max values INCLUDING HP
+    const { data: characterData, error: getError } = await supabase
       .from('characters')
-      .select('ap_max, mp_max, hex_current, hex_max')
+      .select('hp_max, ap_max, mp_max, hex_current, hex_max')
       .eq('id', id)
       .single();
 
-    if (getError || !character) {
+    if (getError || !characterData) {
       res.status(404).json({
         message: 'Character not found',
         code: 'CHARACTER_NOT_FOUND'
@@ -352,13 +352,17 @@ export const longRest = async (req: AuthRequest, res: Response): Promise<void> =
       return;
     }
 
-    // Update AP and MP to max, keep HEX unchanged (homebrew rule)
+    // Extract values for clarity and type safety
+    const { hp_max, ap_max, mp_max } = characterData;
+
+    // ✅ FIXED: Update HP, AP and MP to max, keep HEX unchanged (homebrew rule)
     const { data: updatedCharacter, error: updateError } = await supabase
       .from('characters')
       .update({
-        ap_current: character.ap_max,
-        mp_current: character.mp_max
-        // HEX stays the same on long rest
+        hp_current: hp_max,  // ✅ ADDED: Restore HP to maximum
+        ap_current: ap_max,
+        mp_current: mp_max
+        // HEX stays the same on long rest (homebrew rule)
       })
       .eq('id', id)
       .select('*')
@@ -371,9 +375,12 @@ export const longRest = async (req: AuthRequest, res: Response): Promise<void> =
     // Reset daily spell uses - First get all spells with daily limits
     const { data: spellsToReset } = await supabase
       .from('spells')
-      .select('id, uses_per_day')
+      .select('id, name, uses_per_day') // ✅ ADDED: Include name for better logging
       .eq('character_id', id)
       .not('uses_per_day', 'is', null);
+
+    let spellsResetCount = 0;
+    let spellsResetNames: string[] = [];
 
     // Reset each spell's daily uses to its max
     if (spellsToReset && spellsToReset.length > 0) {
@@ -385,17 +392,43 @@ export const longRest = async (req: AuthRequest, res: Response): Promise<void> =
       );
       
       await Promise.all(spellUpdates);
+      
+      // ✅ ADDED: Track reset information for response
+      spellsResetCount = spellsToReset.length;
+      spellsResetNames = spellsToReset.map(spell => spell.name);
     }
 
+    // ✅ ENHANCED: Better response with detailed information
     res.json({ 
       message: 'Long rest completed successfully',
-      character: updatedCharacter 
+      character: updatedCharacter,
+      spellsReset: {
+        count: spellsResetCount,
+        spells: spellsResetNames
+      },
+      effects: {
+        hp: `Restored to ${characterData.hp_max}`,
+        ap: `Restored to ${characterData.ap_max}`,
+        mp: `Restored to ${characterData.mp_max}`,
+        hex: 'Unchanged (homebrew rule)',
+        dailySpells: `${spellsResetCount} spells reset`
+      }
     });
+
+    // ✅ ADDED: Better logging for debugging
+    console.log(`Long rest completed for character ${id}:`, {
+      hp: `→ ${characterData.hp_max}`,
+      ap: `→ ${characterData.ap_max}`,
+      mp: `→ ${characterData.mp_max}`,
+      spellsReset: spellsResetCount
+    });
+
   } catch (error) {
     console.error('Long rest error:', error);
     res.status(500).json({
       message: 'Failed to complete long rest',
-      code: 'LONG_REST_FAILED'
+      code: 'LONG_REST_FAILED',
+      error: process.env.NODE_ENV === 'development' ? error : undefined
     } as ApiError);
   }
 };
