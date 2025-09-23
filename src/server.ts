@@ -22,6 +22,7 @@ const allowedOrigins = [
   'http://localhost:5173',          // Local development
   'http://localhost:3000',          // Alternative local port
   'https://hexoverflow.vercel.app', // 🆕 ADD THIS LINE
+  'https://hexoverflow-di2yyegqk-anis-projects-0ba13408.vercel.app/',
 ];
 
 app.use(cors({
